@@ -1,0 +1,71 @@
+PROCEDURE SubmitDrainReport(location, problemType, description, dateTime,
+                           waterEnteringHomes, routeBlocked,
+                           drainFullyBlocked, waterBackingUp, contact)
+    IF location IS EMPTY OR problemType IS EMPTY OR description IS EMPTY THEN
+        DISPLAY "Please provide location, problem type and description."
+        RETURN "INCOMPLETE"
+    END IF
+
+    existingReport = FindOpenReport(location, problemType)
+    IF existingReport EXISTS THEN
+        AddObservation(existingReport, description, dateTime)
+        existingReport.reportCount = existingReport.reportCount + 1
+        report = existingReport
+    ELSE
+        report = CreateNewReport(location, problemType, description, dateTime)
+        report.status = "RECEIVED"
+        report.reportCount = 1
+    END IF
+
+    IF waterEnteringHomes = TRUE OR routeBlocked = TRUE THEN
+        report.priority = "HIGH"
+    ELSE IF drainFullyBlocked = TRUE OR waterBackingUp = TRUE THEN
+        report.priority = "MEDIUM"
+    ELSE
+        report.priority = "ROUTINE"
+    END IF
+
+    SaveReport(report)
+    AddToOfficerReviewQueue(report)
+    DISPLAY "Report recorded. ID: " + report.reportID
+    IF contact IS NOT EMPTY THEN
+        SendConfirmation(contact, report.reportID)
+    END IF
+    RETURN report.reportID
+END PROCEDURE
+
+PROCEDURE ProcessWaitingReports
+    WHILE NewReportsWaiting() = TRUE
+        reportDetails = GetNextReport()
+        SubmitDrainReport(reportDetails)
+    END WHILE
+END PROCEDURE
+
+PROCEDURE UpdateReportStatus(reportID, officerDecision, notes)
+    report = FindReport(reportID)
+    IF report DOES NOT EXIST THEN
+        DISPLAY "Report not found. Check the report ID."
+        RETURN
+    END IF
+    IF officerDecision = "ASSIGN" THEN
+        report.status = "ASSIGNED"
+    ELSE IF officerDecision = "REFER" THEN
+        report.status = "REFERRED"
+    ELSE
+        report.status = "AWAITING DETAILS"
+    END IF
+    SaveOfficerDecision(report, notes)
+    DISPLAY report.status
+END PROCEDURE
+
+PROCEDURE CloseAfterResponse(reportID, responseNotes, responseDate)
+    report = FindReport(reportID)
+    IF report EXISTS AND responseNotes IS NOT EMPTY THEN
+        report.status = "CLOSED - RESPONSE RECORDED"
+        report.responseNotes = responseNotes
+        report.responseDate = responseDate
+        SaveReport(report)
+    ELSE
+        DISPLAY "Keep report open until a response is recorded."
+    END IF
+END PROCEDURE
